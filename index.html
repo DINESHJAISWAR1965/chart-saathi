@@ -32,7 +32,7 @@ Aakhri close <input type="number" id="pc" step="any"> Chart ka sabse ooncha high
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);let img1,img2,autoSplit=true;
-function load(file,n){if(!file)return;const i=new Image();i.onload=()=>{if(n==1){img1=i;autoSplit=true;axis=null;$('pc').value=$('ph').value='';run();readAxis(i)}else{img2=i;run()}};i.src=URL.createObjectURL(file)}
+function load(file,n){if(!file)return;const i=new Image();i.onload=()=>{if(n==1){img1=i;autoSplit=true;axis=null;$('pc').value=$('ph').value='';run();readAxis(i)}else{img2=i;if(img1)readAxis(img1);else run()}};i.src=URL.createObjectURL(file)}
 $('f1').onchange=e=>load(e.target.files[0],1);$('f2').onchange=e=>load(e.target.files[0],2);
 addEventListener('paste',e=>{const it=[...e.clipboardData.items].find(x=>x.type.startsWith('image'));if(it)load(it.getAsFile(),1)});
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();load(e.dataTransfer.files[0],1)});
@@ -41,23 +41,66 @@ $('split').oninput=()=>{autoSplit=false;run()};$('pc').oninput=$('ph').oninput=(
 
 let axis=null,axisMsg='';
 // daayein taraf ke price scale se number padhkar seedhi line (price = a*y + b) banayein
-async function readAxis(img){axisMsg='Price scale padha ja raha hai...';run();
- try{const cw=Math.round(Math.max(80,img.width*.045)),f=4,c=document.createElement('canvas');c.width=cw*f;c.height=img.height*f;
-  const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,img.width-cw,0,cw,img.height,0,0,c.width,c.height);
-  const d=x.getImageData(0,0,c.width,c.height),q=d.data;let sum=0;for(let i=0;i<q.length;i+=400)sum+=q[i]+q[i+1]+q[i+2];const dark=sum/(q.length/400)<380;
-  for(let i=0;i<q.length;i+=4){let g=(q[i]+q[i+1]+q[i+2])/3;if(dark)g=255-g;q[i]=q[i+1]=q[i+2]=g}x.putImageData(d,0,0);
-  if(!window.Tesseract)throw 0;const w=await Tesseract.createWorker('eng');await w.setParameters({tessedit_char_whitelist:'0123456789.,',tessedit_pageseg_mode:'11'});
-  const{data}=await w.recognize(c);await w.terminate();if(img!==img1)return;
-  const limit=(+$('split').value/100)*img.height;
-  const pts=data.words.map(o=>({t:o.text.replace(/,/g,''),y:(o.bbox.y0+o.bbox.y1)/2/f})).filter(o=>/^\d+\.\d\d$/.test(o.t)&&o.y<limit).map(o=>({y:o.y,v:+o.t}));
-  // galat padhe number chhodne ke liye: jis line par sabse zyada number baithein
-  let best=[];for(const a of pts)for(const b of pts){if(b.y<=a.y)continue;const m=(b.v-a.v)/(b.y-a.y);if(m>=0)continue;
-   const inl=pts.filter(p=>Math.abs((p.v-a.v)/m+a.y-p.y)<4);if(inl.length>best.length)best=inl}
-  if(best.length<4)throw 0;const my=best.reduce((s,p)=>s+p.y,0)/best.length,mv=best.reduce((s,p)=>s+p.v,0)/best.length;
-  const m=best.reduce((s,p)=>s+(p.y-my)*(p.v-mv),0)/best.reduce((s,p)=>s+(p.y-my)**2,0);axis={a:m,b:mv-m*my};
-  axisMsg='Price scale se '+best.length+' number padhe gaye, bhav ₹ mein hain.'}
- catch(e){if(img!==img1)return;axisMsg='Price scale nahi padha ja saka. Dono price haath se bhariye.'}
- run()}
+function prep(img,sx,sy,sw,sh,f){const c=document.createElement('canvas');c.width=sw*f+40;c.height=sh*f+40;const x=c.getContext('2d',{willReadFrequently:true});
+ x.drawImage(img,sx,sy,sw,sh,20,20,sw*f,sh*f);const d=x.getImageData(20,0+20,sw*f,sh*f),q=d.data,h=new Array(256).fill(0),v=i=>Math.max(q[i],q[i+1],q[i+2]);
+ for(let i=0;i<q.length;i+=4)h[v(i)]++;const bg=h.indexOf(Math.max(...h)),dark=bg<128;
+ for(let i=0;i<q.length;i+=4){const g=dark?255-Math.min(255,Math.max(0,v(i)-bg)*1.6):v(i);q[i]=q[i+1]=q[i+2]=g;q[i+3]=255}
+ x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.putImageData(d,20,20);return c}
+function fitAxis(pts){let best=[];for(const a of pts)for(const b of pts){if(b.y<=a.y)continue;const m=(b.v-a.v)/(b.y-a.y);if(m>=0)continue;
+  const inl=pts.filter(p=>Math.abs((p.v-a.v)/m+a.y-p.y)<5);if(inl.length>best.length)best=inl}
+ if(best.length<3)return null;const my=best.reduce((s,p)=>s+p.y,0)/best.length,mv=best.reduce((s,p)=>s+p.v,0)/best.length;
+ const m=best.reduce((s,p)=>s+(p.y-my)*(p.v-mv),0)/best.reduce((s,p)=>s+(p.y-my)**2,0);return{a:m,b:mv-m*my,n:best.length}}
+async function readScale(w,img){await w.setParameters({tessedit_char_whitelist:'0123456789.,',tessedit_pageseg_mode:'11'});
+ const limit=(+$('split').value/100)*img.height;let top=0;
+ for(const[part,f]of[[.045,4],[.07,3],[.035,5]]){const cw=Math.round(Math.max(70,img.width*part));
+  const{data}=await w.recognize(prep(img,img.width-cw,0,cw,img.height,f));
+  // comma aur point ki galti se bachne ke liye: sirf ank lein, aakhri do dashamlav
+  const pts=data.words.map(o=>({t:o.text.trim(),y:((o.bbox.y0+o.bbox.y1)/2-20)/f})).filter(o=>/^\d[\d.,]*[.,]\d\d?$/.test(o.t)&&o.y<limit).map(o=>({y:o.y,v:+o.t.replace(/\D/g,'')/10**o.t.split(/[.,]/).pop().length}));
+  top=Math.max(top,pts.length);const r=fitAxis(pts);if(r&&r.n>=4)return r;if(r&&r.n==3&&part<.04)return r}
+ axisMsg='Price scale se sirf '+top+' number mile. Daayein scale wala poora screenshot lagayein, ya dono price haath se bhariye.';return null}
+
+// volume dashboard: neele-hare border wali table ko khane-khane padhein
+function grid(img){const p=pixels(img),{w,h,d}=p,line=(x,y)=>{const i=(y*w+x)*4;return d[i]<60&&d[i+1]>75&&d[i+1]<200&&d[i+2]>85&&d[i+2]<220&&d[i+2]>=d[i+1]};
+ const rows=[];for(let y=0;y<h;y++){let run=0,best=0,end=0;for(let x=0;x<w;x++){if(line(x,y)){run++;if(run>best){best=run;end=x}}else run=0}
+  if(best>w*.15&&(!rows.length||y-rows[rows.length-1].y>3))rows.push({y,x0:end-best+1,x1:end})}
+ if(rows.length<3)return null;const y0=rows[0].y,y1=rows[rows.length-1].y,x0=rows[0].x0,x1=rows[0].x1,cols=[];
+ for(let x=x0-2;x<=x1+2&&x<w;x++){let n=0;for(let y=y0;y<=y1;y++)if(line(x,y))n++;if(n>(y1-y0)*.6&&(!cols.length||x-cols[cols.length-1]>3))cols.push(x)}
+ return cols.length<4?null:{p,rows:rows.map(r=>r.y),cols}}
+async function readTable(w,img){const g=grid(img);if(!g)return null;await w.setParameters({tessedit_char_whitelist:'',tessedit_pageseg_mode:'6'});
+ const out=[];for(let r=0;r<g.rows.length-1;r++){const row=[];for(let c=0;c<g.cols.length-1;c++){
+  const sx=g.cols[c]+2,sy=g.rows[r]+2,sw=g.cols[c+1]-sx-1,sh=g.rows[r+1]-sy-1;let red=0,green=0,ink=0;
+  for(let y=sy;y<sy+sh;y++)for(let x=sx;x<sx+sw;x++){const i=(y*g.p.w+x)*4,R=g.p.d[i],G=g.p.d[i+1],B=g.p.d[i+2];if(Math.max(R,G,B)>120){ink++;if(R>180&&G<110)red++;if(G>170&&R<90&&B<150)green++}}
+  let t='';if(ink>8){const{data}=await w.recognize(prep(img,sx,sy,sw,sh,4));t=data.text.replace(/\s+/g,' ').trim()}
+  const sign=red>ink*.4?-1:green>ink*.4?1:0;
+  // teer ke nishaan OCR akshar padh leta hai, unhe wapas teer banayein
+  t=t.replace(/^(?:Vv|vv|v|V|A|a|Y|y)\s+([+\-])(?=\d)/,(m,p)=>(p==='-'?'▼ ':'▲ ')+p).replace(/^HTF A /,'HTF Δ ').replace(/^Chg$/,'% Chg').replace(/^(\d\/\d)\s+\S+\s+/,'$1 ').replace(/^[^0-9A-Za-z+\-▲▼%$]+\s*/,'').replace(/([+\-]\d+) (\d\d ?[KLM])/,'$1.$2').replace(/\((\d+(\.\d+)?)\)$/,'($1x)');
+  row.push({t,sign})}out.push(row)}
+ return out}
+let table=null,tableMsg='';
+async function readAxis(img){axisMsg='Price scale aur dashboard padha ja raha hai...';tableMsg='';table=null;run();let w;
+ try{if(!window.Tesseract)throw 0;w=await Tesseract.createWorker('eng')}catch(e){axisMsg='Padhne wala tool load nahi hua (internet ya ad-blocker check karein). Price haath se bhariye.';run();return}
+ try{const a=await readScale(w,img);if(img!==img1)return;if(a){axis=a;axisMsg='Price scale se '+a.n+' number padhe gaye, bhav ₹ mein hain.'}run();
+  const t=await readTable(w,img2||img);if(img!==img1)return;table=t;if(!t)tableMsg='Dashboard table nahi mili. Poori table saaf dikhne wala screenshot lagayein.';run()}
+ catch(e){axisMsg='Padhne mein dikkat aayi. Price haath se bhariye.';run()}finally{w.terminate()}}
+
+// har khane ka matlab
+function dashboard(){if(!table)return'<p class="mu">'+(tableMsg||'Dashboard padha ja raha hai...')+'</p>';
+ const esc=t=>t.replace(/[<>&]/g,''),cell=(r,c)=>table[r]&&table[r][c]?table[r][c]:{t:'',sign:0};
+ const num=t=>{const m=t.replace(/,/g,'').match(/(\d+(\.\d+)?)\s*([KLM])?/);return m?+m[1]*({K:1e3,L:1e5,M:1e6}[m[3]]||1):NaN};
+ const show=(r,c)=>{const o=cell(r,c);return'<span class="'+(o.sign>0?'g':o.sign<0?'r':'')+'">'+esc(o.t||'-')+'</span>'};
+ let h='<div style="overflow:auto"><table style="border-collapse:collapse;font-size:13px">'+table.map(row=>'<tr>'+row.map(o=>'<td style="border:1px solid #0096aa;padding:3px 7px;white-space:nowrap" class="'+(o.sign>0?'g':o.sign<0?'r':'')+'">'+esc(o.t)+'</td>').join('')+'</tr>').join('')+'</table></div>';
+ if(table[0].length!==11||table.length<4)return h+'<p class="mu">Table ka dhaancha alag hai, isliye matlab nahi samjhaya gaya.</p>';
+ const v=num(cell(1,0).t),av=num(cell(1,1).t),ud=num(cell(1,3).t),bp=num(cell(1,5).t),it=[];
+ if(v&&av)it.push('<b>Volume / Avg Vol:</b> '+show(1,0)+' banaam '+show(1,1)+', yaani average ka <b>'+(v/av).toFixed(2)+'x</b>. '+(v/av<.7?'Bhaagidari kam hai.':v/av>1.5?'Bhaagidari zyada hai.':'Saamaanya.')+' Candle adhoori ho to kam dikhega.');
+ it.push('<b>Avg $ Vol:</b> '+show(1,2)+', ausatan kitne rupaye ka karobaar. Jitna bada, khareedna-bechna utna aasaan.');
+ if(ud)it.push('<b>U/D Vol:</b> '+show(1,3)+'. 1 se upar matlab upar wale din ka volume zyada'+(ud>1.2?' (kharidari bhaari).':ud<.8?' (bikwali bhaari).':' (barabar sa).'));
+ if(bp)it.push('<b>BUY % / SELL %:</b> '+show(1,5)+' / '+show(1,6)+'. Yeh indicator ka andaza hai, exchange ka asli data nahi.');
+ it.push('<b>DELTA:</b> '+show(1,7)+' (kharid minus bikri). <b>HTF:</b> '+show(1,8)+' bade timeframe ka delta. Plus matlab kharidar aage.');
+ [[0,1,2,'VW20','20 candle ka volume-weighted average'],[3,4,5,'E21','21 EMA'],[6,7,8,'E63','63 EMA']].forEach(([a,b,c,n,m])=>it.push('<b>'+n+'</b> ('+m+'): '+show(2,a)+', price isse '+show(2,b)+' ('+show(2,c)+'). '+(cell(2,b).sign<0?'Price neeche: kamzori.':cell(2,b).sign>0?'Price upar: mazbooti.':'')));
+ it.push('<b>3D / 7D / 30D Avg:</b> '+show(3,0)+', '+show(3,1)+', '+show(3,2)+'. Chhota average bade se kam ho to volume sookh raha hai.');
+ it.push('<b>Average se farak:</b> '+show(3,3)+', '+show(3,4)+', '+show(3,5)+'. 1x se kam matlab volume ghata hai.');
+ it.push('<b>Last Candle:</b> '+show(1,9)+'. <b>Vol Pressure:</b> '+show(1,10)+'. <b>Aaj:</b> '+show(3,9)+'. <b>Taakat:</b> '+show(3,10)+'.');
+ return h+'<ul>'+it.map(t=>'<li>'+t+'</li>').join('')+'</ul><p class="mu">Table ke number padhne mein galti ho sakti hai, screenshot se milakar dekhein. Matlab aam samajh par hai; aapke indicator ka asli formula mujhe pata nahi.</p>'}
 
 function pixels(img){const c=document.createElement('canvas');c.width=img.width;c.height=img.height;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0);return{w:c.width,h:c.height,d:x.getImageData(0,0,c.width,c.height).data}}
 // TradingView jaisa divider: neeche ke hisse mein poori chaudai ki halki line
@@ -185,7 +228,7 @@ function run(){if(!img1)return;const p=pixels(img1),div=findDivider(p);
   card('Chart patterns',pats.length?li(pats.map((a,i)=>(i+1)+'. <b data-p="'+i+'" class="'+cls(a.dir)+'">'+a.name+'</b>: '+a.note+(a.info?'<br><span class="mu">'+a.info+'</span>':''))):'Abhi koi saaf pattern nahi.')+
   card('Candlestick (aakhri 5)',cs.length?li(cs.map(a=>'<b class="'+cls(a.d)+'">'+a.n+'</b>, '+a.ago+' candle pehle')):'Koi khaas signal nahi.')+
   card('Price level',(cal?'Aakhri close: <b>'+rs(last)+'</b><br>52 candle high: <b>'+rs(hiN)+'</b>, low: <b>'+rs(loN)+'</b><br>Chart high: <b>'+rs(top)+'</b><br>20 EMA: '+rs(e20[N-1])+', 50 EMA: '+rs(e50[N-1])+(N>=200?', 200 EMA: '+rs(e200):''):'<p class="mu">Bhav abhi uplabdh nahi.</p>'))+card('Support / Resistance','Resistance: '+lv(res)+'<br>Support: '+lv(sup)+(cal?'':'<p class="mu">Rupaye ke liye upar dono price bhariye (linear scale chart).</p>'))+
-  card('Volume',vol);
+  card('Volume',vol)+'<div class="card" style="grid-column:1/-1"><h3>Volume Dashboard (table se)</h3>'+dashboard()+'</div>';
  $('msg').textContent=N+' candles padhi gayin, '+vb.length+' volume bar. '+axisMsg+(cal?' Ek-do level chart se milakar dekh lijiye.':'');
  const cv=$('cv'),x=cv.getContext('2d'),z=+$('zm').value,f=z&&z<N?N-z:0;
  const sx=f?Math.max(0,k[f].x-10):0,sw=f?Math.min(p.w,k[N-1].x+(k[N-1].x-k[f].x)*.06)-sx:p.w;
