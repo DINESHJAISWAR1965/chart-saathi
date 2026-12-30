@@ -25,6 +25,7 @@ Aakhri close <input type="number" id="pc" step="any"> Chart ka sabse ooncha high
 </div>
 <div class="card y">Yeh buy/sell ki salah nahi hai. Sirf seekhne ke liye. Screenshot se padha data andazan hota hai aur galat ho sakta hai.</div>
 <div id="msg" class="card">Screenshot lagaiye.</div>
+<div class="card" id="sb" hidden><button id="save" style="background:#2fd08a;color:#06120d;border:0;border-radius:8px;padding:10px 22px;font:bold 16px system-ui;cursor:pointer">💾 Save karein</button> <span id="co" class="mu"></span></div>
 <div class="card" id="cw" hidden><p>Chart dikhayein: <select id="zm"><option value="0">Poora chart</option><option value="120" selected>Aakhri 120 candle (bada)</option><option value="60">Aakhri 60 candle (aur bada)</option></select> &nbsp; Size <input type="range" id="size" min="50" max="220" value="100"> <span id="sv">100%</span><br><span class="mu">Pattern ke naam par mouse le jaayein (mobile par tap karein).</span></p><div id="wrap"><canvas id="cv"></canvas></div></div>
 <div id="tip" hidden></div>
 <div id="out" class="grid"></div>
@@ -76,10 +77,14 @@ async function readTable(w,img){const g=grid(img);if(!g)return null;await w.setP
   t=t.replace(/^(?:Vv|vv|v|V|A|a|Y|y)\s+([+\-])(?=\d)/,(m,p)=>(p==='-'?'▼ ':'▲ ')+p).replace(/^HTF A /,'HTF Δ ').replace(/^Chg$/,'% Chg').replace(/^(\d\/\d)\s+\S+\s+/,'$1 ').replace(/^[^0-9A-Za-z+\-▲▼%$]+\s*/,'').replace(/([+\-]\d+) (\d\d ?[KLM])/,'$1.$2').replace(/\((\d+(\.\d+)?)\)$/,'($1x)');
   row.push({t,sign})}out.push(row)}
  return out}
-let table=null,tableMsg='';
-async function readAxis(img){axisMsg='Price scale aur dashboard padha ja raha hai...';tableMsg='';table=null;run();let w;
+let table=null,tableMsg='',company='';
+// chart ke upar baayein likha company ka naam
+async function readName(w,img){await w.setParameters({tessedit_char_whitelist:'',tessedit_pageseg_mode:'6'});
+ const{data}=await w.recognize(prep(img,0,Math.round(img.height*.022),Math.round(img.width*.35),Math.round(img.height*.022),3));
+ const m=data.text.match(/([A-Za-z][A-Za-z0-9&'().\- ]*?\b(?:Ltd|LTD|Limited|LIMITED)\b)/);return m?m[1].trim():''}
+async function readAxis(img){company='';axisMsg='Price scale aur dashboard padha ja raha hai...';tableMsg='';table=null;run();let w;
  try{if(!window.Tesseract)throw 0;w=await Tesseract.createWorker('eng')}catch(e){axisMsg='Padhne wala tool load nahi hua (internet ya ad-blocker check karein). Price haath se bhariye.';run();return}
- try{const a=await readScale(w,img);if(img!==img1)return;if(a){axis=a;axisMsg='Price scale se '+a.n+' number padhe gaye, bhav ₹ mein hain.'}run();
+ try{const nm=await readName(w,img).catch(()=>'');if(img!==img1)return;company=nm;const a=await readScale(w,img);if(img!==img1)return;if(a){axis=a;axisMsg='Price scale se '+a.n+' number padhe gaye, bhav ₹ mein hain.'}run();
   const t=await readTable(w,img2||img);if(img!==img1)return;table=t;if(!t)tableMsg='Dashboard table nahi mili. Poori table saaf dikhne wala screenshot lagayein.';run()}
  catch(e){axisMsg='Padhne mein dikkat aayi. Price haath se bhariye.';run()}finally{w.terminate()}}
 
@@ -184,7 +189,7 @@ function candleSignals(k){const out=[];for(let i=Math.max(2,k.length-5);i<k.leng
 function run(){if(!img1)return;const p=pixels(img1),div=findDivider(p);
  if(autoSplit)$('split').value=div?Math.round(div/p.h*100):100;
  const yMax=autoSplit&&div?div:Math.floor(p.h*$('split').value/100),k=candles(p,yMax);
- $('out').innerHTML='';$('cw').hidden=true;
+ $('out').innerHTML='';$('cw').hidden=true;$('sb').hidden=true;
  if(k.length<30){$('msg').textContent='Kam se kam 30 candles nahi mil payin ('+k.length+'). Saaf green/red candle wala bada screenshot lagaiye.';return}
  const vb=img2?volumeBars(pixels(img2),0):(yMax<p.h*.97?volumeBars(p,yMax+3):[]);
  const N=k.length,C=k.map(z=>z.C),last=C[N-1],atr=k.slice(-30).reduce((s,z)=>s+z.H-z.L,0)/Math.min(30,N);
@@ -234,7 +239,7 @@ function run(){if(!img1)return;const p=pixels(img1),div=findDivider(p);
  const sx=f?Math.max(0,k[f].x-10):0,sw=f?Math.min(p.w,k[N-1].x+(k[N-1].x-k[f].x)*.06)-sx:p.w;
  let sy=0,sh=p.h;if(f){const v=k.slice(f);sy=Math.max(0,-Math.max(...v.map(c=>c.H))-30);sh=Math.min(yMax,-Math.min(...v.map(c=>c.L))+30)-sy}
  const W=1800,H=f?Math.round(Math.max(700,Math.min(1100,W*sh/sw))):Math.round(W*p.h/p.w),fx=W/sw,fy=H/sh,PX=a=>(a-sx)*fx,PY=a=>(a-sy)*fy;
- cv.width=W;cv.height=H;x.drawImage(img1,sx,sy,sw,sh,0,0,W,H);$('cw').hidden=false;
+ cv.width=W;cv.height=H;$('sb').hidden=false;$('co').textContent=company?'Company: '+company:'';x.drawImage(img1,sx,sy,sw,sh,0,0,W,H);$('cw').hidden=false;
  const X=i=>PX(k[Math.max(0,Math.min(N-1,i))].x),Y=v=>PY(-v),line=(pts,c)=>{x.strokeStyle=c;x.lineWidth=3;x.beginPath();pts.forEach((q,i)=>i?x.lineTo(q[0],q[1]):x.moveTo(q[0],q[1]));x.stroke()};
  x.font='bold 22px sans-serif';SHOWN=pats;HIT=[];
  pats.forEach((a,n)=>{if(a.e<f)return;const c=a.dir>0?'#2fd08a':a.dir<0?'#ff6b78':'#f3c34b';let top;
@@ -288,4 +293,11 @@ function hitAt(ev){const c=$('cv'),r=c.getBoundingClientRect(),k=c.width/r.width
 const over=ev=>{const e=ev.target.closest&&ev.target.closest('[data-p]'),n=e?+e.dataset.p:ev.target.id=='cv'?hitAt(ev):-1;n>=0?showTip(n,ev):tip.hidden=true};
 document.addEventListener('mousemove',over);document.addEventListener('click',over);addEventListener('scroll',()=>tip.hidden=true);
 $('size').oninput=e=>{$('cv').style.width=e.target.value+'%';$('sv').textContent=e.target.value+'%'};
+
+$('save').onclick=()=>{let name=company||prompt('Company ka naam likhiye:','');if(name===null)return;
+ name=name.replace(/[^\p{L}\p{M}\p{N} ._-]/gu,' ').replace(/\s+/g,' ').trim().replace(/\.+$/,'');if(!name){alert('Save karne ke liye company ka naam zaroori hai.');return}
+ company=name;$('co').textContent='Company: '+name;
+ const t=new Date(),day=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');
+ const html='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+name+' '+day+'</title><style>'+document.querySelector('style').textContent+'img{width:100%;border-radius:8px}</style></head><body><main><h1>'+name+'</h1><div class="mu">Analysis ki tareekh: '+day+'</div><div class="card y">Yeh buy/sell ki salah nahi hai. Screenshot se padha data andazan hai.</div><div class="card"><img src="'+$('cv').toDataURL('image/png')+'"></div><div class="grid">'+$('out').innerHTML+'</div></main></body></html>';
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([html],{type:'text/html'}));a.download=name+' '+day+'.html';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
 </script></body></html>
