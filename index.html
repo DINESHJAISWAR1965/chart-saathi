@@ -10,30 +10,54 @@ main{max-width:1700px;margin:auto;padding:16px}h1{margin:8px 0}h3{margin:0 0 6px
 canvas{width:100%;border-radius:8px;display:block}input{max-width:100%;color:var(--tx)}
 input[type=number]{background:#0b1512;border:1px solid #345;border-radius:6px;padding:6px;width:130px}
 .g{color:var(--g)}.r{color:var(--r)}.y{color:var(--y)}.mu{color:var(--mu)}ul{padding-left:18px;margin:4px 0}
-.drop{border:2px dashed #3a5a4c}
+.drop{border:2px dashed #3a5a4c}#wrap{overflow:auto}
+#tip{position:fixed;z-index:9;width:290px;max-width:92vw;background:#0f1d18;border:1px solid #4a6b5c;border-radius:10px;padding:10px;box-shadow:0 8px 24px #000a;font-size:14px}
+#tip svg{width:100%;background:#000;border-radius:6px;margin:6px 0}[data-p]{cursor:pointer;text-decoration:underline dotted}
 </style></head><body><main>
 <h1>Chart Saathi</h1>
 <div class="mu">Chart screenshot se pattern, technical aur volume analysis. Image aapke browser se bahar nahi jaati.</div>
 <div class="card drop" id="drop">
 <p><b>1. Price chart screenshot</b> (chunein, drag karein ya Ctrl+V)<br><input type="file" id="f1" accept="image/*"></p>
 <p><b>2. Volume screenshot</b> (optional; agar pehle screenshot mein volume hai to zarurat nahi)<br><input type="file" id="f2" accept="image/*"></p>
-<p><b>3. Rupaye mein level ke liye</b> (optional)<br>
+<p><b>3. Bhav page khud padhta hai.</b> Galat lage to hi haath se bhariye:<br>
 Aakhri close <input type="number" id="pc" step="any"> Chart ka sabse ooncha high <input type="number" id="ph" step="any"></p>
 <p class="mu">Price pane ki neeche ki seema (lines galat aayen to khiskayein): <input type="range" id="split" min="30" max="100" value="100"></p>
 </div>
 <div class="card y">Yeh buy/sell ki salah nahi hai. Sirf seekhne ke liye. Screenshot se padha data andazan hota hai aur galat ho sakta hai.</div>
 <div id="msg" class="card">Screenshot lagaiye.</div>
-<div class="card" id="cw" hidden><p>Chart dikhayein: <select id="zm"><option value="0">Poora chart</option><option value="120" selected>Aakhri 120 candle (bada)</option><option value="60">Aakhri 60 candle (aur bada)</option></select></p><canvas id="cv"></canvas></div>
+<div class="card" id="cw" hidden><p>Chart dikhayein: <select id="zm"><option value="0">Poora chart</option><option value="120" selected>Aakhri 120 candle (bada)</option><option value="60">Aakhri 60 candle (aur bada)</option></select> &nbsp; Size <input type="range" id="size" min="50" max="220" value="100"> <span id="sv">100%</span><br><span class="mu">Pattern ke naam par mouse le jaayein (mobile par tap karein).</span></p><div id="wrap"><canvas id="cv"></canvas></div></div>
+<div id="tip" hidden></div>
 <div id="out" class="grid"></div>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);let img1,img2,autoSplit=true;
-function load(file,n){if(!file)return;const i=new Image();i.onload=()=>{if(n==1){img1=i;autoSplit=true}else img2=i;run()};i.src=URL.createObjectURL(file)}
+function load(file,n){if(!file)return;const i=new Image();i.onload=()=>{if(n==1){img1=i;autoSplit=true;axis=null;$('pc').value=$('ph').value='';run();readAxis(i)}else{img2=i;run()}};i.src=URL.createObjectURL(file)}
 $('f1').onchange=e=>load(e.target.files[0],1);$('f2').onchange=e=>load(e.target.files[0],2);
 addEventListener('paste',e=>{const it=[...e.clipboardData.items].find(x=>x.type.startsWith('image'));if(it)load(it.getAsFile(),1)});
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();load(e.dataTransfer.files[0],1)});
 $('zm').onchange=()=>run();
 $('split').oninput=()=>{autoSplit=false;run()};$('pc').oninput=$('ph').oninput=()=>run();
+
+let axis=null,axisMsg='';
+// daayein taraf ke price scale se number padhkar seedhi line (price = a*y + b) banayein
+async function readAxis(img){axisMsg='Price scale padha ja raha hai...';run();
+ try{const cw=Math.round(Math.max(80,img.width*.045)),f=4,c=document.createElement('canvas');c.width=cw*f;c.height=img.height*f;
+  const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,img.width-cw,0,cw,img.height,0,0,c.width,c.height);
+  const d=x.getImageData(0,0,c.width,c.height),q=d.data;let sum=0;for(let i=0;i<q.length;i+=400)sum+=q[i]+q[i+1]+q[i+2];const dark=sum/(q.length/400)<380;
+  for(let i=0;i<q.length;i+=4){let g=(q[i]+q[i+1]+q[i+2])/3;if(dark)g=255-g;q[i]=q[i+1]=q[i+2]=g}x.putImageData(d,0,0);
+  if(!window.Tesseract)throw 0;const w=await Tesseract.createWorker('eng');await w.setParameters({tessedit_char_whitelist:'0123456789.,',tessedit_pageseg_mode:'11'});
+  const{data}=await w.recognize(c);await w.terminate();if(img!==img1)return;
+  const limit=(+$('split').value/100)*img.height;
+  const pts=data.words.map(o=>({t:o.text.replace(/,/g,''),y:(o.bbox.y0+o.bbox.y1)/2/f})).filter(o=>/^\d+\.\d\d$/.test(o.t)&&o.y<limit).map(o=>({y:o.y,v:+o.t}));
+  // galat padhe number chhodne ke liye: jis line par sabse zyada number baithein
+  let best=[];for(const a of pts)for(const b of pts){if(b.y<=a.y)continue;const m=(b.v-a.v)/(b.y-a.y);if(m>=0)continue;
+   const inl=pts.filter(p=>Math.abs((p.v-a.v)/m+a.y-p.y)<4);if(inl.length>best.length)best=inl}
+  if(best.length<4)throw 0;const my=best.reduce((s,p)=>s+p.y,0)/best.length,mv=best.reduce((s,p)=>s+p.v,0)/best.length;
+  const m=best.reduce((s,p)=>s+(p.y-my)*(p.v-mv),0)/best.reduce((s,p)=>s+(p.y-my)**2,0);axis={a:m,b:mv-m*my};
+  axisMsg='Price scale se '+best.length+' number padhe gaye, bhav ₹ mein hain.'}
+ catch(e){if(img!==img1)return;axisMsg='Price scale nahi padha ja saka. Dono price haath se bhariye.'}
+ run()}
 
 function pixels(img){const c=document.createElement('canvas');c.width=img.width;c.height=img.height;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0);return{w:c.width,h:c.height,d:x.getImageData(0,0,c.width,c.height).data}}
 // TradingView jaisa divider: neeche ke hisse mein poori chaudai ki halki line
@@ -41,7 +65,7 @@ function findDivider(p){for(let y=Math.floor(p.h*.45);y<p.h*.9;y++){let n=0,t=0;
 const colorOf=(r,g,b)=>(g>110&&g-r>60&&g>=b-10)?1:(r>170&&r-g>100&&r-b>80)?2:0;
 const median=a=>{const s=[...a].sort((x,y)=>x-y);return s[s.length>>1]||0};
 
-function candles(p,yMax){const{w,h,d}=p,y0=Math.floor(h*.045),x1=Math.floor(w*.975),m=new Uint8Array(w*h);
+function candles(p,yMax){const{w,h,d}=p,y0=Math.floor(h*.015),x1=Math.floor(w*.975),m=new Uint8Array(w*h);
  for(let y=y0;y<yMax;y++)for(let x=0;x<x1;x++){const i=(y*w+x)*4;m[y*w+x]=colorOf(d[i],d[i+1],d[i+2])}
  const seen=new Uint8Array(w*h),comps=[];
  for(let s=0;s<w*h;s++){if(!m[s]||seen[s])continue;const c=m[s],st=[s],px=[];seen[s]=1;let a=w,b=0,t=h,u=0;
@@ -50,7 +74,7 @@ function candles(p,yMax){const{w,h,d}=p,y0=Math.floor(h*.045),x1=Math.floor(w*.9
   comps.push({c,a,b,t,u,px,cw:b-a+1,ch:u-t+1})}
  const tall=comps.filter(k=>k.ch>k.cw*1.5&&k.cw>=2&&k.ch>6);if(tall.length<5)return[];
  const mw=median(tall.map(k=>k.cw));
- let list=comps.filter(k=>k.cw>=mw*.6&&k.cw<=mw*1.6&&k.ch>=2).map(k=>{const rows={};for(const q of k.px){const y=q/w|0;rows[y]=(rows[y]||0)+1}
+ let list=comps.filter(k=>k.u>h*.045&&k.cw>=mw*.6&&k.cw<=mw*1.6&&k.ch>=2).map(k=>{const rows={};for(const q of k.px){const y=q/w|0;rows[y]=(rows[y]||0)+1}
   const body=Object.keys(rows).map(Number).filter(y=>rows[y]>=Math.max(2,k.cw*.6)),bt=body.length?Math.min(...body):k.t,bb=body.length?Math.max(...body):k.u;
   const up=k.c===1;return{x:(k.a+k.b)/2,up,H:-k.t,L:-k.u,O:up?-bb:-bt,C:up?-bt:-bb}});
  list.sort((a,b)=>a.x-b.x);
@@ -121,8 +145,8 @@ function run(){if(!img1)return;const p=pixels(img1),div=findDivider(p);
  if(k.length<30){$('msg').textContent='Kam se kam 30 candles nahi mil payin ('+k.length+'). Saaf green/red candle wala bada screenshot lagaiye.';return}
  const vb=img2?volumeBars(pixels(img2),0):(yMax<p.h*.97?volumeBars(p,yMax+3):[]);
  const N=k.length,C=k.map(z=>z.C),last=C[N-1],atr=k.slice(-30).reduce((s,z)=>s+z.H-z.L,0)/Math.min(30,N);
- const top=Math.max(...k.map(z=>z.H)),pc=+$('pc').value,ph=+$('ph').value,cal=pc>0&&ph>pc&&top>last;
- const rs=v=>cal?'₹'+(pc+(v-last)*(ph-pc)/(top-last)).toFixed(1):null;
+ const top=Math.max(...k.map(z=>z.H)),pc=+$('pc').value,ph=+$('ph').value,manual=pc>0&&ph>pc&&top>last,cal=manual||!!axis;
+ const rs=v=>cal?'₹'+(manual?pc+(v-last)*(ph-pc)/(top-last):axis.a*-v+axis.b).toFixed(1):null;
  const e20=ema(C,20),e50=ema(C,50),R=rsi(C),m=ema(C,12).map((v,i)=>v-ema(C,26)[i]),sg=ema(m,9),mh=m[N-1]-sg[N-1];
  const{out:pats,pv}=patterns(k,atr),cs=candleSignals(k);
  // support / resistance: swing points ke jhund
@@ -142,6 +166,7 @@ function run(){if(!img1)return;const p=pixels(img1),div=findDivider(p);
   const spikes=[];for(let i=Math.max(20,n-30);i<n;i++){const a=v.slice(i-20,i).reduce((x,y)=>x+y)/20;if(v[i]>a*2)spikes.push((n-1-i)+' candle pehle '+(kk[i].up?'kharidari':'bikwali')+' ('+(v[i]/a).toFixed(1)+'x)')}
   vol='<ul><li>Aakhri bar: 20 ke average ka <b>'+ratio.toFixed(2)+'x</b> (adhoori candle ho to kam dikhega)</li><li>Up/Down volume (20): <b class="'+(ud>1.2?'g':ud<.83?'r':'y')+'">'+ud.toFixed(2)+'</b></li><li>Pichhli 5 candle: price '+(move>0?'upar':'neeche')+', volume '+(a5>avg?'average se zyada: chaal mein dum hai':'average se kam: chaal kamzor hai')+'</li><li>Bade volume spike: '+(spikes.slice(-4).join('; ')||'koi nahi')+'</li></ul>'}
  const pct=Math.round(up/(up+dn||1)*100),view=pct>=65?['Tezi ki taraf jhukav','g']:pct<=35?['Mandi ki taraf jhukav','r']:['Mila-jula / sideways','y'];
+ pats.forEach(a=>{if(!cal)return;a.info=a.pts?'Bhav: '+a.pts.map(q=>rs(q.v)).join(' → ')+'. Neckline '+rs(a.level):'Upar ki line '+rs(a.lines[0][3])+', neeche ki line '+rs(a.lines[1][3])});
  const lv=a=>a.map(c=>(rs(c.v)||((c.v-last)/atr).toFixed(1)+' ATR')+' ('+c.n+' baar chhua)').join(', ')||'saaf level nahi';
  const card=(t,h)=>'<div class="card"><h3>'+t+'</h3>'+h+'</div>',li=a=>'<ul>'+a.map(x=>'<li>'+x+'</li>').join('')+'</ul>',cls=d=>d>0?'g':d<0?'r':'y';
  const hiN=Math.max(...k.slice(-52).map(z=>z.H)),loN=Math.min(...k.slice(-52).map(z=>z.L)),pos=Math.round((last-loN)/(hiN-loN)*100);
@@ -151,26 +176,73 @@ function run(){if(!img1)return;const p=pixels(img1),div=findDivider(p);
   'Pichhli 52 candle ki range mein price '+pos+'% unchai par hai.',
   res[0]?'<b class="g">'+(rs(res[0].v)||'Laal dotted line')+'</b> ke upar band ho to tezi mazboot.':'Upar koi saaf rukawat nahi mili.',
   sup[0]?'<b class="r">'+(rs(sup[0].v)||'Pehli hari dotted line')+'</b> ke neeche band ho to savdhani.':''].join(' ');
- $('out').innerHTML='<div class="card" style="grid-column:1/-1"><h3>Nateeja saaf shabdon mein</h3>'+story+'</div>'+card('Saar','<h2 class="'+view[1]+'">'+view[0]+'</h2>Tezi signal: <b class="g">'+up+'</b>, mandi signal: <b class="r">'+dn+'</b><p class="mu">Yeh sirf signals ki ginti hai, price upar jaane ki probability nahi.</p>')+
+ const act=pct>=65&&last>e50[N-1]?['BUY signal','g']:pct<=35&&last<e50[N-1]?['SELL signal','r']:['HOLD / Intezaar','y'];
+ const stop=sup[0]&&(rs(sup[0].v)||'pehli hari dotted line'),tgt=res[0]&&(rs(res[0].v)||'laal dotted line');
+ const sigCard='<div class="card" style="grid-column:1/-1"><h2 class="'+act[1]+'" style="margin:0">'+act[0]+'</h2><p>Kyun: '+up+' tezi aur '+dn+' mandi signal; price 50 EMA ke '+(last>e50[N-1]?'upar':'neeche')+'; RSI '+R.toFixed(0)+(R>70?' (bahut garam, naya paisa lagane mein jokhim)':'')+'.'+(stop?' Is level ke neeche band ho to tezi ka vichaar galat: <b>'+stop+'</b>.':'')+(tgt?' Agli rukawat: <b>'+tgt+'</b>.':'')+'</p><p class="mu">Yeh tay niyamon se bana machine signal hai, salah nahi. Iska pichhla record test nahi hua hai. Company ke nateeje aur khabrein isme shamil nahi.</p></div>';
+ $('out').innerHTML=sigCard+'<div class="card" style="grid-column:1/-1"><h3>Nateeja saaf shabdon mein</h3>'+story+'</div>'+card('Saar','<h2 class="'+view[1]+'">'+view[0]+'</h2>Tezi signal: <b class="g">'+up+'</b>, mandi signal: <b class="r">'+dn+'</b><p class="mu">Yeh sirf signals ki ginti hai, price upar jaane ki probability nahi.</p>')+
   card('Trend',li(trend.map(t=>t[0]+' <b class="'+(t[1]?'g">upar':'r">neeche')+'</b>')))+
   card('Momentum',li(['RSI(14): <b>'+R.toFixed(0)+'</b> '+(R>70?'(overbought)':R<30?'(oversold)':''),'MACD: <b class="'+cls(mh)+'">'+(mh>0?'signal line ke upar':'signal line ke neeche')+'</b>']))+
-  card('Chart patterns',pats.length?li(pats.map((a,i)=>(i+1)+'. <b class="'+cls(a.dir)+'">'+a.name+'</b>: '+a.note)):'Abhi koi saaf pattern nahi.')+
+  card('Chart patterns',pats.length?li(pats.map((a,i)=>(i+1)+'. <b data-p="'+i+'" class="'+cls(a.dir)+'">'+a.name+'</b>: '+a.note+(a.info?'<br><span class="mu">'+a.info+'</span>':''))):'Abhi koi saaf pattern nahi.')+
   card('Candlestick (aakhri 5)',cs.length?li(cs.map(a=>'<b class="'+cls(a.d)+'">'+a.n+'</b>, '+a.ago+' candle pehle')):'Koi khaas signal nahi.')+
-  card('Support / Resistance','Resistance: '+lv(res)+'<br>Support: '+lv(sup)+(cal?'':'<p class="mu">Rupaye ke liye upar dono price bhariye (linear scale chart).</p>'))+
+  card('Price level',(cal?'Aakhri close: <b>'+rs(last)+'</b><br>52 candle high: <b>'+rs(hiN)+'</b>, low: <b>'+rs(loN)+'</b><br>Chart high: <b>'+rs(top)+'</b><br>20 EMA: '+rs(e20[N-1])+', 50 EMA: '+rs(e50[N-1])+(N>=200?', 200 EMA: '+rs(e200):''):'<p class="mu">Bhav abhi uplabdh nahi.</p>'))+card('Support / Resistance','Resistance: '+lv(res)+'<br>Support: '+lv(sup)+(cal?'':'<p class="mu">Rupaye ke liye upar dono price bhariye (linear scale chart).</p>'))+
   card('Volume',vol);
- $('msg').textContent=N+' candles padhi gayin, '+vb.length+' volume bar. Candle ginti chart se milakar dekh lijiye.';
+ $('msg').textContent=N+' candles padhi gayin, '+vb.length+' volume bar. '+axisMsg+(cal?' Ek-do level chart se milakar dekh lijiye.':'');
  const cv=$('cv'),x=cv.getContext('2d'),z=+$('zm').value,f=z&&z<N?N-z:0;
  const sx=f?Math.max(0,k[f].x-10):0,sw=f?Math.min(p.w,k[N-1].x+(k[N-1].x-k[f].x)*.06)-sx:p.w;
  let sy=0,sh=p.h;if(f){const v=k.slice(f);sy=Math.max(0,-Math.max(...v.map(c=>c.H))-30);sh=Math.min(yMax,-Math.min(...v.map(c=>c.L))+30)-sy}
  const W=1800,H=f?Math.round(Math.max(700,Math.min(1100,W*sh/sw))):Math.round(W*p.h/p.w),fx=W/sw,fy=H/sh,PX=a=>(a-sx)*fx,PY=a=>(a-sy)*fy;
  cv.width=W;cv.height=H;x.drawImage(img1,sx,sy,sw,sh,0,0,W,H);$('cw').hidden=false;
  const X=i=>PX(k[Math.max(0,Math.min(N-1,i))].x),Y=v=>PY(-v),line=(pts,c)=>{x.strokeStyle=c;x.lineWidth=3;x.beginPath();pts.forEach((q,i)=>i?x.lineTo(q[0],q[1]):x.moveTo(q[0],q[1]));x.stroke()};
- x.font='bold 22px sans-serif';
+ x.font='bold 22px sans-serif';SHOWN=pats;HIT=[];
  pats.forEach((a,n)=>{if(a.e<f)return;const c=a.dir>0?'#2fd08a':a.dir<0?'#ff6b78':'#f3c34b';let top;
   if(a.pts){line(a.pts.map(q=>[X(q.i),Y(q.v)]),c);a.pts.forEach(q=>{x.beginPath();x.arc(X(q.i),Y(q.v),6,0,7);x.stroke()});
    x.setLineDash([4,5]);line([[X(a.s),Y(a.level)],[X(Math.min(N-1,a.e+12)),Y(a.level)]],c);x.setLineDash([]);top=Math.max(...a.pts.map(q=>q.v))}
   else{a.lines.forEach(l=>line([[X(l[0]),Y(l[1])],[X(l[2]),Y(l[3])]],c));top=Math.max(a.lines[0][1],a.lines[0][3])}
   const t=(n+1)+'. '+a.name,tw=x.measureText(t).width+16,tx=Math.max(4,Math.min(W-tw-4,X(a.s))),ty=Math.max(30,Y(top)-20-(n%2)*30);
+  HIT.push({n,x1:tx,x2:tx+tw,y1:ty-22,y2:ty+8});
+  const seg=a.pts?a.pts.slice(1).map((q,j)=>[X(a.pts[j].i),Y(a.pts[j].v),X(q.i),Y(q.v)]):a.lines.map(l=>[X(l[0]),Y(l[1]),X(l[2]),Y(l[3])]);seg.forEach(g=>HIT.push({n,g}));
   x.fillStyle='#000c';x.fillRect(tx,ty-22,tw,30);x.fillStyle=c;x.fillText(t,tx+8,ty)});
+ if(cal){x.font='bold 18px sans-serif';const used=[];
+  const tag=(t,px,py,col)=>{const tw=x.measureText(t).width+10;px=Math.max(2,Math.min(W-tw-2,px-tw/2));py=Math.max(20,Math.min(H-6,py));
+   for(let n=0;n<6&&used.some(u=>px<u[0]+u[2]&&px+tw>u[0]&&Math.abs(py-u[1])<22);n++)py+=23;used.push([px,py,tw]);x.fillStyle='#000d';x.fillRect(px,py-16,tw,21);x.fillStyle=col;x.fillText(t,px+5,py)};
+  pats.forEach(a=>{if(a.e<f)return;const c=a.dir>0?'#2fd08a':a.dir<0?'#ff6b78':'#f3c34b';
+   if(a.pts){a.pts.forEach((q,j)=>q.i>=f&&tag(rs(q.v),X(q.i),Y(q.v)+(q.v>=a.pts[j?j-1:1].v?-14:26),c))}
+   else a.lines.forEach((l,j)=>{if(l[0]>=f)tag(rs(l[1]),X(l[0]),Y(l[1])+(j?24:-12),c);tag(rs(l[3]),X(l[2]),Y(l[3])+(j?24:-12),c)})});
+  const view=k.slice(f),hv=view.reduce((a,b)=>b.H>a.H?b:a),lw=view.reduce((a,b)=>b.L<a.L?b:a);
+  tag('High '+rs(hv.H),PX(hv.x),PY(-hv.H)-8,'#fff');tag('Low '+rs(lw.L),PX(lw.x),PY(-lw.L)+22,'#fff');
+  tag('Close '+rs(last),PX(k[N-1].x)+60,Y(last),'#fff');x.font='bold 22px sans-serif'}
  x.setLineDash([10,8]);[...sup.map(c=>[c,'#2fd08a']),...res.map(c=>[c,'#ff6b78'])].forEach(([c,col])=>{line([[W*.55,Y(c.v)],[W,Y(c.v)]],col);x.fillStyle=col;if(rs(c.v))x.fillText(rs(c.v),W-110,Y(c.v)-6)});x.setLineDash([])}
+
+let SHOWN=[],HIT=[];
+// [dikhav (x,y points), doosri line, matlab, kab pakka, kahan galat]
+const T=[[0,60],[20,15],[35,45],[50,15],[65,60]],flip=a=>a.map(([x,y])=>[x,80-y]),
+Z=[[0,55],[10,20],[22,55],[34,20],[46,55],[58,20],[70,55]];
+const INFO={
+'Double Top':[[[[0,70],[25,15],[45,50],[65,15],[90,75]]],[[0,50],[100,50]],'Price do baar lagbhag ek hi unchai se lauta. Kharidar thak rahe hain.','Beech wale neeche (neckline) ke neeche close.','Dono tops ke upar close.'],
+'Double Bottom':[[flip([[0,70],[25,15],[45,50],[65,15],[90,75]])],[[0,30],[100,30]],'Price do baar ek hi nichai se uchhla. Bechne wale thak rahe hain.','Beech wali unchai (neckline) ke upar close.','Dono bottoms ke neeche close.'],
+'Head and Shoulders':[[[[0,70],[15,35],[28,55],[45,10],[62,55],[75,35],[95,75]]],[[0,55],[100,55]],'Beech ki choti sabse unchi, dono taraf chhoti. Tezi palatne ka ishara.','Neckline ke neeche close.','Right shoulder ke upar close.'],
+'Inverse Head and Shoulders':[[flip([[0,70],[15,35],[28,55],[45,10],[62,55],[75,35],[95,75]])],[[0,25],[100,25]],'Beech ka gadda sabse gehra. Mandi palatne ka ishara.','Neckline ke upar close.','Right shoulder ke neeche close.'],
+'Ascending Triangle':[[[[0,70],[20,20],[35,60],[50,20],[62,48],[75,20],[95,5]]],[[10,20],[85,20]],'Upar ek hi rukawat, par har neecha pehle se ooncha. Kharidar dabav bana rahe hain.','Upar ki seedhi line ke upar close, saath mein volume.','Chadhti line ke neeche close.'],
+'Descending Triangle':[[flip([[0,70],[20,20],[35,60],[50,20],[62,48],[75,20],[95,5]])],[[10,60],[85,60]],'Neeche ek hi support, par har unchai pehle se neechi. Bikwali badh rahi hai.','Neeche ki seedhi line ke neeche close.','Girti line ke upar close.'],
+'Symmetrical Triangle':[[[[0,75],[12,8],[28,68],[42,18],[56,58],[68,28],[78,48]]],null,'Unchai ghat rahi aur nichai badh rahi. Bada move aane se pehle ki shanti.','Jis taraf line ke bahar close ho.','Breakout ke baad wapas andar aana.'],
+'Rectangle / Range':[[Z],null,'Price ek dayre mein ghoom raha hai.','Dayre ke upar ya neeche close.','Breakout ke baad wapas andar aana.'],
+'Rising Wedge':[[[[0,75],[20,35],[32,55],[48,22],[58,35],[72,15],[80,22],[92,70]]],null,'Price chadh raha hai par dayra sikud raha hai. Tezi ka dam kam ho raha.','Neeche ki line ke neeche close.','Upar ki line ke upar close.'],
+'Falling Wedge':[[flip([[0,75],[20,35],[32,55],[48,22],[58,35],[72,15],[80,22],[92,70]])],null,'Price gir raha hai par dayra sikud raha hai. Bikwali thak rahi.','Upar ki line ke upar close.','Neeche ki line ke neeche close.'],
+'Rising Channel':[[[[0,75],[15,45],[28,62],[45,30],[58,47],[75,15],[88,32]]],null,'Do samantar chadhti lines ke beech tezi.','Neeche ki line se uchhal par tezi jaari.','Neeche ki line ke neeche close.'],
+'Falling Channel':[[flip([[0,75],[15,45],[28,62],[45,30],[58,47],[75,15],[88,32]])],null,'Do samantar girti lines ke beech mandi.','Upar ki line se girne par mandi jaari.','Upar ki line ke upar close.'],
+'Megaphone':[[[[0,42],[14,30],[28,52],[44,20],[60,62],[76,8],[92,75]]],null,'Unchai aur nichai dono failti ja rahi. Bechaini aur bada utaar-chadhav.','Kisi ek line ke bahar tikna.','Disha saaf na ho tab tak bharosa kam.']};
+function figure(n){const d=INFO[n],c=/Bottom|Inverse|Ascending|Falling Wedge|Rising Channel/.test(n)?'#2fd08a':/Top|Head|Descending|Rising Wedge|Falling Channel/.test(n)?'#ff6b78':'#f3c34b';
+ const pl=(a,col,extra='')=>'<polyline fill="none" stroke="'+col+'" stroke-width="1.5" '+extra+' points="'+a.join(' ')+'"/>';
+ const main=d[0][0];let guide=d[1]?pl(d[1],'#ccc','stroke-dasharray="3 3"'):'';
+ if(!guide||/Triangle/.test(n)){const inner=main.slice(1,-1),hi=[],lo=[];inner.forEach((q,i)=>{const nb=[main[i],main[i+2]];if(q[1]<nb[0][1]&&q[1]<=nb[1][1])hi.push(q);if(q[1]>nb[0][1]&&q[1]>=nb[1][1])lo.push(q)});
+  [hi,lo].forEach(a=>{if(a.length>1)guide+=pl([a[0],a[a.length-1]],'#ccc','stroke-dasharray="3 3"')})}
+ return '<svg viewBox="-3 0 106 82">'+pl(main,c)+guide+'</svg>'}
+const tip=$('tip');
+function showTip(n,ev){const a=SHOWN[n];if(!a)return;const d=INFO[a.name];tip.innerHTML='<b>'+a.name+'</b>'+figure(a.name)+d[2]+'<br><b class="g">Pakka kab:</b> '+d[3]+'<br><b class="r">Galat kab:</b> '+d[4]+'<br><span class="mu">Is chart mein: '+a.note+'. '+(a.info?a.info+'. ':'')+'Figure sirf namoona hai.</span>';
+ tip.hidden=false;tip.style.left=Math.max(4,Math.min(innerWidth-tip.offsetWidth-4,ev.clientX+14))+'px';tip.style.top=Math.max(4,Math.min(innerHeight-tip.offsetHeight-4,ev.clientY+14))+'px'}
+function hitAt(ev){const c=$('cv'),r=c.getBoundingClientRect(),k=c.width/r.width,px=(ev.clientX-r.left)*k,py=(ev.clientY-r.top)*k;
+ const h=HIT.find(o=>{if(!o.g)return px>=o.x1&&px<=o.x2&&py>=o.y1&&py<=o.y2;const[a,b,c2,d]=o.g,dx=c2-a,dy=d-b,t=Math.max(0,Math.min(1,((px-a)*dx+(py-b)*dy)/(dx*dx+dy*dy||1)));return Math.hypot(px-a-t*dx,py-b-t*dy)<10*k});return h?h.n:-1}
+const over=ev=>{const e=ev.target.closest&&ev.target.closest('[data-p]'),n=e?+e.dataset.p:ev.target.id=='cv'?hitAt(ev):-1;n>=0?showTip(n,ev):tip.hidden=true};
+document.addEventListener('mousemove',over);document.addEventListener('click',over);addEventListener('scroll',()=>tip.hidden=true);
+$('size').oninput=e=>{$('cv').style.width=e.target.value+'%';$('sv').textContent=e.target.value+'%'};
 </script></body></html>
