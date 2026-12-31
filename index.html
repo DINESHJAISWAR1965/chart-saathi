@@ -13,6 +13,11 @@ input[type=number]{background:#0b1512;border:1px solid #345;border-radius:6px;pa
 .drop{border:2px dashed #3a5a4c}#wrap{overflow:auto}
 #tip{position:fixed;z-index:9;width:290px;max-width:92vw;background:#0f1d18;border:1px solid #4a6b5c;border-radius:10px;padding:10px;box-shadow:0 8px 24px #000a;font-size:14px}
 #tip svg{width:100%;background:#000;border-radius:6px;margin:6px 0}[data-p]{cursor:pointer;text-decoration:underline dotted}
+.f{margin:16px 0;padding:22px 14px;border:1px solid #c9a44c;border-radius:16px;background:linear-gradient(160deg,#13211c,#0d1a22);text-align:center;font-family:Georgia,serif}
+.f .s{font-size:12px;letter-spacing:5px;color:#93aaa0}.f .n,.f .d{background:linear-gradient(90deg,#c9972f,#ffefb0,#c9972f);-webkit-background-clip:text;background-clip:text;color:transparent}
+.f .n{font-size:clamp(24px,6vw,34px);font-weight:bold;letter-spacing:3px;margin:4px 0}.f .b{font-size:clamp(14px,4vw,18px);letter-spacing:5px;color:#2fd08a}
+.f .l{height:1px;margin:14px 40px;background:linear-gradient(90deg,transparent,#c9a44c,transparent)}.f .d{font-style:italic;font-size:16px}
+.f .p{display:inline-block;margin-top:12px;padding:8px 22px;border-radius:30px;background:#2fd08a;color:#06120d;font:bold 17px system-ui,sans-serif;text-decoration:none}.f .x{font:12px/1.6 system-ui,sans-serif;color:#93aaa0;margin-top:14px}
 </style></head><body><main>
 <h1>Chart Saathi</h1>
 <div class="mu">Chart screenshot se pattern, technical aur volume analysis. Image aapke browser se bahar nahi jaati.</div>
@@ -29,6 +34,9 @@ Aakhri close <input type="number" id="pc" step="any"> Chart ka sabse ooncha high
 <div class="card" id="cw" hidden><p>Chart dikhayein: <select id="zm"><option value="0">Poora chart</option><option value="120" selected>Aakhri 120 candle (bada)</option><option value="60">Aakhri 60 candle (aur bada)</option></select> &nbsp; Size <input type="range" id="size" min="50" max="220" value="100"> <span id="sv">100%</span><br><span class="mu">Pattern ke naam par mouse le jaayein (mobile par tap karein).</span></p><div id="wrap"><canvas id="cv"></canvas></div></div>
 <div id="tip" hidden></div>
 <div id="out" class="grid"></div>
+<footer id="ft"><div class="f"><div class="s">CONCEPT</div><div class="n">DINESH JAISWAR</div><div class="b">BCUBE INVESTMENT</div><div class="l"></div>
+<div class="d">Written &amp; Developed with <b>Claude AI</b> (Anthropic)</div><a class="p" href="tel:7000816068">📞 Call Us: 7000816068</a>
+<div class="x"><b>Disclaimer:</b> For educational purposes only. Not a buy/sell/hold recommendation. We are not SEBI registered.<br>Do your own research or consult a SEBI-registered adviser. Market investments carry risk.</div></div></footer>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
@@ -347,6 +355,6 @@ $('save').onclick=()=>{let name=company||prompt('Company ka naam likhiye:','');i
  name=name.replace(/[^\p{L}\p{M}\p{N} ._-]/gu,' ').replace(/\s+/g,' ').trim().replace(/\.+$/,'');if(!name){alert('Save karne ke liye company ka naam zaroori hai.');return}
  company=name;$('co').textContent='Company: '+name;
  const t=new Date(),day=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');
- const html='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+name+' '+day+'</title><style>'+document.querySelector('style').textContent+'img{width:100%;border-radius:8px}</style></head><body><main><h1>'+name+'</h1><div class="mu">Analysis ki tareekh: '+day+'</div><div class="card y">Yeh buy/sell ki salah nahi hai. Screenshot se padha data andazan hai.</div><div class="card"><img src="'+$('cv').toDataURL('image/png')+'"></div><div class="grid">'+$('out').innerHTML+'</div></main></body></html>';
+ const html='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+name+' '+day+'</title><style>'+document.querySelector('style').textContent+'img{width:100%;border-radius:8px}</style></head><body><main><h1>'+name+'</h1><div class="mu">Analysis ki tareekh: '+day+'</div><div class="card y">Yeh buy/sell ki salah nahi hai. Screenshot se padha data andazan hai.</div><div class="card"><img src="'+$('cv').toDataURL('image/png')+'"></div><div class="grid">'+$('out').innerHTML+'</div>'+$('ft').innerHTML+'</main></body></html>';
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([html],{type:'text/html'}));a.download=name+' '+day+'.html';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
 </script></body></html>
