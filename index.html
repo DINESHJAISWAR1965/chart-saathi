@@ -75,6 +75,8 @@ async function readTable(w,img){const g=grid(img);if(!g)return null;await w.setP
   const sign=red>ink*.4?-1:green>ink*.4?1:0;
   // teer ke nishaan OCR akshar padh leta hai, unhe wapas teer banayein
   t=t.replace(/^(?:Vv|vv|v|V|A|a|Y|y)\s+([+\-])(?=\d)/,(m,p)=>(p==='-'?'▼ ':'▲ ')+p).replace(/^HTF A /,'HTF Δ ').replace(/^Chg$/,'% Chg').replace(/^(\d\/\d)\s+\S+\s+/,'$1 ').replace(/^[^0-9A-Za-z+\-▲▼%$]+\s*/,'').replace(/([+\-]\d+) (\d\d ?[KLM])/,'$1.$2').replace(/\((\d+(\.\d+)?)\)$/,'($1x)');
+  if(out.length===1&&row.length===9)t=t.replace(/^(\S{1,2}\s+)+/,'').replace(/(\s+\S{1,2})+$/,'');
+  if(out.length===3&&row.length>=3&&row.length<=5)t=t.replace(/(\d)%\)/,'$1x)');
   row.push({t,sign})}out.push(row)}
  return out}
 let table=null,tableMsg='',company='';
@@ -100,11 +102,11 @@ function dashboard(){if(!table)return'<p class="mu">'+(tableMsg||'Dashboard padh
  it.push('<b>Avg $ Vol:</b> '+show(1,2)+', ausatan kitne rupaye ka karobaar. Jitna bada, khareedna-bechna utna aasaan.');
  if(ud)it.push('<b>U/D Vol:</b> '+show(1,3)+'. 1 se upar matlab upar wale din ka volume zyada'+(ud>1.2?' (kharidari bhaari).':ud<.8?' (bikwali bhaari).':' (barabar sa).'));
  if(bp)it.push('<b>BUY % / SELL %:</b> '+show(1,5)+' / '+show(1,6)+'. Yeh indicator ka andaza hai, exchange ka asli data nahi.');
- it.push('<b>DELTA:</b> '+show(1,7)+' (kharid minus bikri). <b>HTF:</b> '+show(1,8)+' bade timeframe ka delta. Plus matlab kharidar aage.');
+ it.push('<b>DELTA:</b> '+show(1,7)+' (kharid minus bikri). <b>HTF:</b> '+show(1,8)+' bade timeframe ka delta. '+(cell(1,7).sign<0?'Minus matlab bikne wale aage.':cell(1,7).sign>0?'Plus matlab kharidar aage.':'')+'');
  [[0,1,2,'VW20','20 candle ka volume-weighted average'],[3,4,5,'E21','21 EMA'],[6,7,8,'E63','63 EMA']].forEach(([a,b,c,n,m])=>it.push('<b>'+n+'</b> ('+m+'): '+show(2,a)+', price isse '+show(2,b)+' ('+show(2,c)+'). '+(cell(2,b).sign<0?'Price neeche: kamzori.':cell(2,b).sign>0?'Price upar: mazbooti.':'')));
  it.push('<b>3D / 7D / 30D Avg:</b> '+show(3,0)+', '+show(3,1)+', '+show(3,2)+'. Chhota average bade se kam ho to volume sookh raha hai.');
  it.push('<b>Average se farak:</b> '+show(3,3)+', '+show(3,4)+', '+show(3,5)+'. 1x se kam matlab volume ghata hai.');
- it.push('<b>Last Candle:</b> '+show(1,9)+'. <b>Vol Pressure:</b> '+show(1,10)+'. <b>Aaj:</b> '+show(3,9)+'. <b>Taakat:</b> '+show(3,10)+'.');
+ it.push('<b>Last Candle:</b> '+show(1,9)+'. <b>Vol Pressure:</b> '+show(1,10)+'. '+show(3,9)+'. <b>Taakat:</b> '+show(3,10)+'.');
  return h+'<ul>'+it.map(t=>'<li>'+t+'</li>').join('')+'</ul><p class="mu">Table ke number padhne mein galti ho sakti hai, screenshot se milakar dekhein. Matlab aam samajh par hai; aapke indicator ka asli formula mujhe pata nahi.</p>'}
 
 function pixels(img){const c=document.createElement('canvas');c.width=img.width;c.height=img.height;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0);return{w:c.width,h:c.height,d:x.getImageData(0,0,c.width,c.height).data}}
@@ -135,8 +137,8 @@ function volumeBars(p,yMin){const{w,h,d}=p,x1=Math.floor(w*.975);
   if(r>200&&g>200&&b>200)return true;if(mx<150||mx-mn<90)return false;return !(b>r&&r>g&&r>90)&&!(g>150&&b>170&&r<80)};
  const bottoms={};for(let x=0;x<x1;x++){let run=0;for(let y=yMin;y<h;y++){if(on(x,y))run++;else{if(run>=3)bottoms[y-1]=(bottoms[y-1]||0)+1;run=0}}}
  const base=+Object.keys(bottoms).sort((a,b)=>bottoms[b]-bottoms[a])[0];if(!base)return[];
- const hs=[];for(let x=0;x<x1;x++){let y=base,gap=0,top=base+1;while(y>=yMin&&gap<2){if(on(x,y)){top=y;gap=0}else gap++;y--}hs.push(base-top+1)}
- const bars=[];let s=-1;for(let x=0;x<=hs.length;x++){if(x<hs.length&&hs[x]>0){if(s<0)s=x}else if(s>=0){if(x-s>=3)bars.push({x:(s+x-1)/2,v:Math.max(...hs.slice(s,x))});s=-1}}
+ const hs=[];for(let x=0;x<x1;x++){let y=base,gap=0,top=base+1;while(y>=yMin&&gap<2){const i=(y*w+x)*4,pur=d[i+2]>110&&d[i+2]>d[i]+10&&d[i]>d[i+1]+40;if(on(x,y)){top=y;gap=0}else if(!pur)gap++;y--}hs.push(base-top+1)}
+ const bars=[];let s=-1;for(let x=0;x<=hs.length;x++){if(x<hs.length&&hs[x]>0){if(s<0)s=x}else if(s>=0){if(x-s>=3)bars.push({x:(s+x-1)/2,v:Math.max(...hs.slice(s,x)),cut:base-Math.max(...hs.slice(s,x))<=yMin+3});s=-1}}
  return bars}
 
 const ema=(a,n)=>{const k=2/(n+1);let e=a[0];return a.map(v=>e=v*k+e*(1-k))};
@@ -186,6 +188,46 @@ function candleSignals(k){const out=[];for(let i=Math.max(2,k.length-5);i<k.leng
  if(!q.up&&c.up&&Math.abs(p.C-p.O)<Math.abs(q.C-q.O)*.4&&c.C>(q.O+q.C)/2)add('Morning Star',1);
  if(q.up&&!c.up&&Math.abs(p.C-p.O)<Math.abs(q.C-q.O)*.4&&c.C<(q.O+q.C)/2)add('Evening Star',-1)}return out}
 
+function volStudy(k,v,cut,rs){const N=k.length;if(N<60)return'<p class="mu">Volume ke poore analysis ke liye kam se kam 60 candle chahiye.</p>';
+ const sum=a=>a.reduce((x,y)=>x+y,0),mean=a=>sum(a)/a.length,av=(i,n)=>mean(v.slice(Math.max(0,i-n),i))||1,last=N-1,x2=a=>a.toFixed(2)+'x',ago=i=>i===last?'aakhri candle':(last-i)+' candle pehle';
+ const col=(t,c)=>'<b class="'+c+'">'+t+'</b>',li=[];let score=0;
+ const per=[5,10,20,50].map(n=>{let u=0,d=0;for(let i=N-n;i<N;i++)k[i].C>=k[i-1].C?u+=v[i]:d+=v[i];const chg=(k[last].C-k[last-n].C),r=mean(v.slice(-n))/(mean(v.slice(-50))||1),ud=u/(d||1);
+  return'<tr><td>'+n+' candle</td><td>'+(chg>0?col('upar','g'):col('neeche','r'))+'</td><td>'+x2(r)+'</td><td>'+col(ud.toFixed(2),ud>1.2?'g':ud<.83?'r':'y')+'</td></tr>'});
+ // accumulation / distribution din
+ let acc=0,dis=0;for(let i=N-25;i<N;i++)if(v[i]>v[i-1]){k[i].C>k[i-1].C?acc++:k[i].C<k[i-1].C&&dis++}
+ score+=acc>dis+2?1:dis>acc+2?-1:0;li.push('<b>Accumulation / Distribution (25 candle):</b> '+col(acc,'g')+' din zyada volume ke saath upar, '+col(dis,'r')+' din neeche.');
+ // OBV
+ const obv=[0];for(let i=1;i<N;i++)obv.push(obv[i-1]+(k[i].C>k[i-1].C?v[i]:k[i].C<k[i-1].C?-v[i]:0));
+ const od=obv[last]-obv[last-20],pd=k[last].C-k[last-20].C;score+=od>0?1:od<0?-1:0;
+ li.push('<b>OBV (20 candle):</b> '+(od>0?col('badh raha','g'):col('gir raha','r'))+'. '+(od>0&&pd<0?'Price gira par volume ka jhukav upar: andar hi andar kharidari ka ishara.':od<0&&pd>0?'Price badha par volume saath nahi: tezi par shak.':'Price aur volume ek hi disha mein.'));
+ // breakout / breakdown
+ let br='Pichhli 20 candle mein volume wala koi breakout ya breakdown nahi.';for(let i=last;i>N-21;i--){const p=k.slice(i-20,i),r=v[i]/av(i,20);if(r<1.5)continue;
+  if(k[i].C>Math.max(...p.map(z=>z.H))){br=col('Volume ke saath breakout','g')+', '+ago(i)+' ('+x2(r)+').';score++;break}if(k[i].C<Math.min(...p.map(z=>z.L))){br=col('Volume ke saath breakdown','r')+', '+ago(i)+' ('+x2(r)+').';score--;break}}
+ li.push('<b>Breakout:</b> '+br);
+ let pp=[];for(let i=N-10;i<N;i++){let m=0;for(let j=i-10;j<i;j++)if(k[j].C<k[j-1].C)m=Math.max(m,v[j]);if(m&&k[i].C>k[i-1].C&&v[i]>m)pp.push(ago(i))}
+ if(pp.length)score++;li.push('<b>Pocket pivot (10 candle):</b> '+(pp.length?col(pp.join(', '),'g')+'. Upar wale din ka volume pichhle 10 ke har girawat wale din se bada.':'nahi.'));
+ const dry=mean(v.slice(-5))/(mean(v.slice(-50))||1);li.push('<b>Volume sookhna:</b> pichhli 5 candle ka average 50 ke average ka '+x2(dry)+'. '+(dry<.7?col('Volume sookh gaya hai','y')+': agle bade move par nazar rakhein.':dry>1.3?'Bhaagidari badhi hui hai.':'Saamaanya.'));
+ const cl=[],ab=[];for(let i=Math.max(50,N-60);i<N;i++){const r=v[i]/av(i,50),c=k[i],rng=c.H-c.L,ar=mean(k.slice(i-20,i).map(z=>z.H-z.L));
+  if(r>3&&rng>ar*1.5)cl.push(ago(i)+' ('+x2(r)+', '+(c.up?'upar':'neeche')+')');else if(r>2&&Math.abs(c.C-c.O)<rng*.3)ab.push(ago(i)+' ('+x2(r)+')')}
+ li.push('<b>Climax candle (60):</b> '+(cl.length?cl.slice(-3).join('; ')+'. Bahut bada volume aur lambi candle, chaal ke thakne ka ishara ho sakta hai.':'nahi.'));
+ li.push('<b>Zyada volume, chhoti body:</b> '+(ab.length?ab.slice(-3).join('; ')+'. Zor laga par price khaas nahi hila: saamne se bhi utna hi maal aaya.':'nahi.'));
+ // kis bhav par sabse zyada volume
+ const q=k.slice(-120),qv=v.slice(-120),lo=Math.min(...q.map(z=>z.L)),hi=Math.max(...q.map(z=>z.H)),step=(hi-lo)/24,prof=Array(24).fill(0);
+ q.forEach((c,i)=>{const a=Math.min(23,(c.L-lo)/step|0),b=Math.min(23,(c.H-lo)/step|0);for(let j=a;j<=b;j++)prof[j]+=qv[i]/(b-a+1)});
+ const pj=prof.indexOf(Math.max(...prof)),p0=lo+pj*step,p1=p0+step,pos=k[last].C>p1?1:k[last].C<p0?-1:0;
+ let u20=0,d20=0;for(let i=N-20;i<N;i++)k[i].C>=k[i-1].C?u20+=v[i]:d20+=v[i];const r20=u20/(d20||1);score+=r20>1.2?1:r20<.83?-1:0;
+ li.push('<b>Sabse bhaari volume wala bhav (120 candle, andazan):</b> '+(rs(p0)?rs(p0)+' se '+rs(p1):'price padhne par dikhega')+'. Price '+(pos>0?col('iske upar','g')+': yeh support ban sakta hai.':pos<0?col('iske neeche','r')+': yeh rukawat ban sakta hai.':col('isi ke andar','y')+'.'));
+ const verdict=score>=2?['Kharidari (accumulation) ka jhukav','g']:score<=-2?['Bikwali (distribution) ka jhukav','r']:['Volume se saaf disha nahi','y'];
+ return'<h2 class="'+verdict[1]+'" style="margin:4px 0">'+verdict[0]+'</h2><img alt="Volume chart" style="width:100%;border-radius:8px" src="'+volChart(v.slice(-120),k.slice(-120),obv.slice(-120),v,N)+'">'+
+  '<p class="mu">Hare/laal bar: volume. Peeli line: 20 average. Neeli line: OBV. Number: average se kitna guna.</p><table style="border-collapse:collapse" cellpadding="5"><tr class="mu"><td>Samay</td><td>Price</td><td>Volume (50 ke muqable)</td><td>Up/Down volume</td></tr>'+per.join('')+'</table><ul>'+li.map(t=>'<li>'+t+'</li>').join('')+'</ul>'+
+  (cut?'<p class="y">'+cut+' bar chart ke upar se kate hue hain, unka asli volume isse zyada hai. TradingView mein volume pane ko bada ya scale ko chhota karke screenshot lein.</p>':'')+'<p class="mu">Volume bar ki unchai se andaza. Yeh anupaat hain, asli share sankhya nahi.</p>'}
+function volChart(v,k,obv,all,N){const c=document.createElement('canvas');c.width=1200;c.height=300;const x=c.getContext('2d'),n=v.length,w=1200/n,mx=Math.max(...v)||1,Y=a=>295-a/mx*260;
+ x.fillStyle='#000';x.fillRect(0,0,1200,300);const avg=i=>{const j=N-n+i,a=all.slice(Math.max(0,j-19),j+1);return a.reduce((p,q)=>p+q,0)/a.length};
+ v.forEach((a,i)=>{x.fillStyle=k[i].up?'#26a69a':'#ef5350';x.fillRect(i*w+1,Y(a),Math.max(1,w-2),295-Y(a))});
+ const line=(f,col)=>{x.strokeStyle=col;x.lineWidth=2;x.beginPath();for(let i=0;i<n;i++)i?x.lineTo(i*w+w/2,f(i)):x.moveTo(w/2,f(0));x.stroke()};
+ line(i=>Y(avg(i)),'#f3c34b');const a=Math.min(...obv),b=Math.max(...obv);line(i=>140-(obv[i]-a)/(b-a||1)*120,'#4aa8ff');
+ x.fillStyle='#fff';x.font='bold 14px sans-serif';x.textAlign='center';let prev=-99;v.forEach((q,i)=>{const r=q/(avg(i)||1);if(r>2&&(i-prev)*w>36){x.fillText(r.toFixed(1)+'x',i*w+w/2,Y(q)-5);prev=i}});return c.toDataURL('image/png')}
+
 function run(){if(!img1)return;const p=pixels(img1),div=findDivider(p);
  if(autoSplit)$('split').value=div?Math.round(div/p.h*100):100;
  const yMax=autoSplit&&div?div:Math.floor(p.h*$('split').value/100),k=candles(p,yMax);
@@ -233,7 +275,7 @@ function run(){if(!img1)return;const p=pixels(img1),div=findDivider(p);
   card('Chart patterns',pats.length?li(pats.map((a,i)=>(i+1)+'. <b data-p="'+i+'" class="'+cls(a.dir)+'">'+a.name+'</b>: '+a.note+(a.info?'<br><span class="mu">'+a.info+'</span>':''))):'Abhi koi saaf pattern nahi.')+
   card('Candlestick (aakhri 5)',cs.length?li(cs.map(a=>'<b class="'+cls(a.d)+'">'+a.n+'</b>, '+a.ago+' candle pehle')):'Koi khaas signal nahi.')+
   card('Price level',(cal?'Aakhri close: <b>'+rs(last)+'</b><br>52 candle high: <b>'+rs(hiN)+'</b>, low: <b>'+rs(loN)+'</b><br>Chart high: <b>'+rs(top)+'</b><br>20 EMA: '+rs(e20[N-1])+', 50 EMA: '+rs(e50[N-1])+(N>=200?', 200 EMA: '+rs(e200):''):'<p class="mu">Bhav abhi uplabdh nahi.</p>'))+card('Support / Resistance','Resistance: '+lv(res)+'<br>Support: '+lv(sup)+(cal?'':'<p class="mu">Rupaye ke liye upar dono price bhariye (linear scale chart).</p>'))+
-  card('Volume',vol)+'<div class="card" style="grid-column:1/-1"><h3>Volume Dashboard (table se)</h3>'+dashboard()+'</div>';
+  card('Volume',vol)+'<div class="card" style="grid-column:1/-1"><h3>Volume ka poora analysis</h3>'+(n>=21?volStudy(k.slice(-n),vs.slice(-n),img2?vb.slice(-n).filter(b=>b.cut).length:vb.filter(b=>b.cut).length,rs):vol)+'</div>'+(table?'<div class="card" style="grid-column:1/-1"><h3>Volume Dashboard (table se)</h3>'+dashboard()+'</div>':'');
  $('msg').textContent=N+' candles padhi gayin, '+vb.length+' volume bar. '+axisMsg+(cal?' Ek-do level chart se milakar dekh lijiye.':'');
  const cv=$('cv'),x=cv.getContext('2d'),z=+$('zm').value,f=z&&z<N?N-z:0;
  const sx=f?Math.max(0,k[f].x-10):0,sw=f?Math.min(p.w,k[N-1].x+(k[N-1].x-k[f].x)*.06)-sx:p.w;
