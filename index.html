@@ -61,33 +61,39 @@ async function readScale(w,img){await w.setParameters({tessedit_char_whitelist:'
  axisMsg='Price scale se sirf '+top+' number mile. Daayein scale wala poora screenshot lagayein, ya dono price haath se bhariye.';return null}
 
 // volume dashboard: neele-hare border wali table ko khane-khane padhein
-function grid(img){const p=pixels(img),{w,h,d}=p,line=(x,y)=>{const i=(y*w+x)*4;return d[i]<60&&d[i+1]>75&&d[i+1]<200&&d[i+2]>85&&d[i+2]<220&&d[i+2]>=d[i+1]};
- const rows=[];for(let y=0;y<h;y++){let run=0,best=0,end=0;for(let x=0;x<w;x++){if(line(x,y)){run++;if(run>best){best=run;end=x}}else run=0}
-  if(best>w*.15&&(!rows.length||y-rows[rows.length-1].y>3))rows.push({y,x0:end-best+1,x1:end})}
- if(rows.length<3)return null;const y0=rows[0].y,y1=rows[rows.length-1].y,x0=rows[0].x0,x1=rows[0].x1,cols=[];
- for(let x=x0-2;x<=x1+2&&x<w;x++){let n=0;for(let y=y0;y<=y1;y++)if(line(x,y))n++;if(n>(y1-y0)*.6&&(!cols.length||x-cols[cols.length-1]>3))cols.push(x)}
- return cols.length<4?null:{p,rows:rows.map(r=>r.y),cols}}
+function grid(img){const p=pixels(img),{w,h,d}=p;
+ // halki se halki neeli-hari line bhi chale; 11 khane aur 4 line wali table hi manein
+ for(const[min,ratio]of[[75,1.7],[55,1.6],[42,1.5],[34,1.4],[90,1.8]]){
+  const line=(x,y)=>{const i=(y*w+x)*4,r=d[i],g=d[i+1],b=d[i+2];return g>=min&&g<210&&b>=min&&g>r*ratio&&b>r*ratio&&b>g*.8};
+  const rows=[];let prev=-9;for(let y=Math.floor(h*.02);y<h;y++){let run=0,best=0,end=0;for(let x=0;x<w;x++){if(line(x,y)){run++;if(run>best){best=run;end=x}}else run=0}
+   if(best>w*.15){if(y-prev>2)rows.push({y,y2:y,x0:end-best+1,x1:end});else rows[rows.length-1].y2=y;prev=y}}
+  if(rows.length<5)continue;const five=rows.slice(0,5),y0=five[0].y,y1=five[4].y2,x0=five[0].x0,x1=five[0].x1,cols=[];let px=-9;
+  for(let x=Math.max(0,x0-3);x<=x1+3&&x<w;x++){let n=0;for(let y=y0;y<=y1;y++)if(line(x,y))n++;if(n>(y1-y0)*.6){if(x-px>2)cols.push({x,x2:x});else cols[cols.length-1].x2=x;px=x}}
+  if(cols.length===12)return{p,rows:five,cols}}
+ return null}
 async function readTable(w,img){const g=grid(img);if(!g)return null;await w.setParameters({tessedit_char_whitelist:'',tessedit_pageseg_mode:'6'});
  const out=[];for(let r=0;r<g.rows.length-1;r++){const row=[];for(let c=0;c<g.cols.length-1;c++){
-  const sx=g.cols[c]+2,sy=g.rows[r]+2,sw=g.cols[c+1]-sx-1,sh=g.rows[r+1]-sy-1;let red=0,green=0,ink=0;
+  const sx=g.cols[c].x2+1,sy=g.rows[r].y2+1,sw=g.cols[c+1].x-sx,sh=g.rows[r+1].y-sy;let red=0,green=0,ink=0;
   for(let y=sy;y<sy+sh;y++)for(let x=sx;x<sx+sw;x++){const i=(y*g.p.w+x)*4,R=g.p.d[i],G=g.p.d[i+1],B=g.p.d[i+2];if(Math.max(R,G,B)>120){ink++;if(R>180&&G<110)red++;if(G>170&&R<90&&B<150)green++}}
-  let t='';if(ink>8){const{data}=await w.recognize(prep(img,sx,sy,sw,sh,4));t=data.text.replace(/\s+/g,' ').trim()}
+  let t='';if(ink>8){const{data}=await w.recognize(prep(img,sx,sy,sw,sh,Math.max(4,Math.min(10,Math.round(140/sh)))));t=data.text.replace(/\s+/g,' ').trim()}
   const sign=red>ink*.4?-1:green>ink*.4?1:0;
   // teer ke nishaan OCR akshar padh leta hai, unhe wapas teer banayein
   t=t.replace(/^(?:Vv|vv|v|V|A|a|Y|y)\s+([+\-])(?=\d)/,(m,p)=>(p==='-'?'▼ ':'▲ ')+p).replace(/^HTF A /,'HTF Δ ').replace(/^Chg$/,'% Chg').replace(/^(\d\/\d)\s+\S+\s+/,'$1 ').replace(/^[^0-9A-Za-z+\-▲▼%$]+\s*/,'').replace(/([+\-]\d+) (\d\d ?[KLM])/,'$1.$2').replace(/\((\d+(\.\d+)?)\)$/,'($1x)');
   if(out.length===1&&row.length===9)t=t.replace(/^(\S{1,2}\s+)+/,'').replace(/(\s+\S{1,2})+$/,'');
   if(out.length===3&&row.length>=3&&row.length<=5)t=t.replace(/(\d)%\)/,'$1x)');
   row.push({t,sign})}out.push(row)}
- return out}
+ const tf=(out[0][8].t.match(/1\s*(Mo|W|D)/i)||[])[1]||'';
+ ['Volume','Avg Vol','Avg $ Vol','U/D Vol','% Chg','BUY %','SELL %','DELTA','HTF Δ'+(tf?' 1'+tf:''),'Last Candle','Vol Pressure'].forEach((n,i)=>out[0][i].t=n);
+ out.small=g.rows[2].y-g.rows[1].y2<22;return out}
 let table=null,tableMsg='',company='';
 // chart ke upar baayein likha company ka naam
 async function readName(w,img){await w.setParameters({tessedit_char_whitelist:'',tessedit_pageseg_mode:'6'});
  const{data}=await w.recognize(prep(img,0,Math.round(img.height*.022),Math.round(img.width*.35),Math.round(img.height*.022),3));
  const m=data.text.match(/([A-Za-z][A-Za-z0-9&'().\- ]*?\b(?:Ltd|LTD|Limited|LIMITED)\b)/);return m?m[1].trim():''}
-async function readAxis(img){company='';axisMsg='Price scale aur dashboard padha ja raha hai...';tableMsg='';table=null;run();let w;
+async function readAxis(img){company='';axisMsg='Price scale padha ja raha hai, dashboard dhoondha ja raha hai...';tableMsg='';table=null;run();let w;
  try{if(!window.Tesseract)throw 0;w=await Tesseract.createWorker('eng')}catch(e){axisMsg='Padhne wala tool load nahi hua (internet ya ad-blocker check karein). Price haath se bhariye.';run();return}
  try{const nm=await readName(w,img).catch(()=>'');if(img!==img1)return;company=nm;const a=await readScale(w,img);if(img!==img1)return;if(a){axis=a;axisMsg='Price scale se '+a.n+' number padhe gaye, bhav ₹ mein hain.'}run();
-  const t=await readTable(w,img2||img);if(img!==img1)return;table=t;if(!t)tableMsg='Dashboard table nahi mili. Poori table saaf dikhne wala screenshot lagayein.';run()}
+  const t=await readTable(w,img2||img);if(img!==img1)return;table=t;run()}
  catch(e){axisMsg='Padhne mein dikkat aayi. Price haath se bhariye.';run()}finally{w.terminate()}}
 
 // har khane ka matlab
@@ -97,6 +103,7 @@ function dashboard(){if(!table)return'<p class="mu">'+(tableMsg||'Dashboard padh
  const show=(r,c)=>{const o=cell(r,c);return'<span class="'+(o.sign>0?'g':o.sign<0?'r':'')+'">'+esc(o.t||'-')+'</span>'};
  let h='<div style="overflow:auto"><table style="border-collapse:collapse;font-size:13px">'+table.map(row=>'<tr>'+row.map(o=>'<td style="border:1px solid #0096aa;padding:3px 7px;white-space:nowrap" class="'+(o.sign>0?'g':o.sign<0?'r':'')+'">'+esc(o.t)+'</td>').join('')+'</tr>').join('')+'</table></div>';
  if(table[0].length!==11||table.length<4)return h+'<p class="mu">Table ka dhaancha alag hai, isliye matlab nahi samjhaya gaya.</p>';
+ if(table.small)h='<p class="y"><b>Screenshot chhota hai, isliye neeche ke number galat ho sakte hain.</b> Poore size ka screenshot lagayein.</p>'+h;
  const v=num(cell(1,0).t),av=num(cell(1,1).t),ud=num(cell(1,3).t),bp=num(cell(1,5).t),it=[];
  if(v&&av)it.push('<b>Volume / Avg Vol:</b> '+show(1,0)+' banaam '+show(1,1)+', yaani average ka <b>'+(v/av).toFixed(2)+'x</b>. '+(v/av<.7?'Bhaagidari kam hai.':v/av>1.5?'Bhaagidari zyada hai.':'Saamaanya.')+' Candle adhoori ho to kam dikhega.');
  it.push('<b>Avg $ Vol:</b> '+show(1,2)+', ausatan kitne rupaye ka karobaar. Jitna bada, khareedna-bechna utna aasaan.');
@@ -275,7 +282,7 @@ function run(){if(!img1)return;const p=pixels(img1),div=findDivider(p);
   card('Chart patterns',pats.length?li(pats.map((a,i)=>(i+1)+'. <b data-p="'+i+'" class="'+cls(a.dir)+'">'+a.name+'</b>: '+a.note+(a.info?'<br><span class="mu">'+a.info+'</span>':''))):'Abhi koi saaf pattern nahi.')+
   card('Candlestick (aakhri 5)',cs.length?li(cs.map(a=>'<b class="'+cls(a.d)+'">'+a.n+'</b>, '+a.ago+' candle pehle')):'Koi khaas signal nahi.')+
   card('Price level',(cal?'Aakhri close: <b>'+rs(last)+'</b><br>52 candle high: <b>'+rs(hiN)+'</b>, low: <b>'+rs(loN)+'</b><br>Chart high: <b>'+rs(top)+'</b><br>20 EMA: '+rs(e20[N-1])+', 50 EMA: '+rs(e50[N-1])+(N>=200?', 200 EMA: '+rs(e200):''):'<p class="mu">Bhav abhi uplabdh nahi.</p>'))+card('Support / Resistance','Resistance: '+lv(res)+'<br>Support: '+lv(sup)+(cal?'':'<p class="mu">Rupaye ke liye upar dono price bhariye (linear scale chart).</p>'))+
-  card('Volume',vol)+'<div class="card" style="grid-column:1/-1"><h3>Volume ka poora analysis</h3>'+(n>=21?volStudy(k.slice(-n),vs.slice(-n),img2?vb.slice(-n).filter(b=>b.cut).length:vb.filter(b=>b.cut).length,rs):vol)+'</div>'+(table?'<div class="card" style="grid-column:1/-1"><h3>Volume Dashboard (table se)</h3>'+dashboard()+'</div>':'');
+  card('Volume',vol)+'<div class="card" style="grid-column:1/-1"><h3>Volume ka poora analysis</h3><p class="mu">'+(table?'Dashboard table mili: uska vishleshan neeche alag card mein hai. Yeh hissa volume bars se hai.':'Dashboard table nahi mili (ya abhi padhi ja rahi hai): analysis sadharan volume bars se kiya gaya hai.')+'</p>'+(n>=21?volStudy(k.slice(-n),vs.slice(-n),img2?vb.slice(-n).filter(b=>b.cut).length:vb.filter(b=>b.cut).length,rs):vol)+'</div>'+(table?'<div class="card" style="grid-column:1/-1"><h3>Volume Dashboard (table se)</h3>'+dashboard()+'</div>':'');
  $('msg').textContent=N+' candles padhi gayin, '+vb.length+' volume bar. '+axisMsg+(cal?' Ek-do level chart se milakar dekh lijiye.':'');
  const cv=$('cv'),x=cv.getContext('2d'),z=+$('zm').value,f=z&&z<N?N-z:0;
  const sx=f?Math.max(0,k[f].x-10):0,sw=f?Math.min(p.w,k[N-1].x+(k[N-1].x-k[f].x)*.06)-sx:p.w;
