@@ -281,7 +281,7 @@ function run(){if(!img1)return;const p=pixels(img1),div=findDivider(p);
   'Pichhli 52 candle ki range mein price '+pos+'% unchai par hai.',
   res[0]?'<b class="g">'+(rs(res[0].v)||'Laal dotted line')+'</b> ke upar band ho to tezi mazboot.':'Upar koi saaf rukawat nahi mili.',
   sup[0]?'<b class="r">'+(rs(sup[0].v)||'Pehli hari dotted line')+'</b> ke neeche band ho to savdhani.':''].join(' ');
- const act=pct>=65&&last>e50[N-1]?['BUY signal','g']:pct<=35&&last<e50[N-1]?['SELL signal','r']:['HOLD / Intezaar','y'];
+ const act=pct>=65&&last>e50[N-1]?['BULLISH (tezi ka jhukav)','g']:pct<=35&&last<e50[N-1]?['BEARISH (mandi ka jhukav)','r']:['NEUTRAL (saaf disha nahi)','y'];
  const stop=sup[0]&&(rs(sup[0].v)||'pehli hari dotted line'),tgt=res[0]&&(rs(res[0].v)||'laal dotted line');
  const sigCard='<div class="card" style="grid-column:1/-1"><h2 class="'+act[1]+'" style="margin:0">'+act[0]+'</h2><p>Kyun: '+up+' tezi aur '+dn+' mandi signal; price 50 EMA ke '+(last>e50[N-1]?'upar':'neeche')+'; RSI '+R.toFixed(0)+(R>70?' (bahut garam, naya paisa lagane mein jokhim)':'')+'.'+(stop?' Is level ke neeche band ho to tezi ka vichaar galat: <b>'+stop+'</b>.':'')+(tgt?' Agli rukawat: <b>'+tgt+'</b>.':'')+'</p><p class="mu">Yeh tay niyamon se bana machine signal hai, salah nahi. Iska pichhla record test nahi hua hai. Company ke nateeje aur khabrein isme shamil nahi.</p></div>';
  $('out').innerHTML=sigCard+'<div class="card" style="grid-column:1/-1"><h3>Nateeja saaf shabdon mein</h3>'+story+'</div>'+card('Saar','<h2 class="'+view[1]+'">'+view[0]+'</h2>Tezi signal: <b class="g">'+up+'</b>, mandi signal: <b class="r">'+dn+'</b><p class="mu">Yeh sirf signals ki ginti hai, price upar jaane ki probability nahi.</p>')+
